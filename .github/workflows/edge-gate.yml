@@ -73,8 +73,6 @@ jobs:
               destPath: /tmp/events
               stagePath: /tmp/staging
               partitionExpr: __inputId.split('.').pop()
-              format: json
-              compress: none
               maxFileIdleTimeSec: 5
           YAML
 
@@ -96,4 +94,8 @@ jobs:
         continue-on-error: ${{ !matrix.cribl.required }}
         env:
           SOURCES: ${{ inputs.sources }}
-        run: cd /tmp/events && ls && xargs ls -d <<< "$SOURCES"
+        run: |
+          mkdir -p /tmp/events
+          cd /tmp/events
+          ls
+          xargs ls -d <<< "${SOURCES:?List at least one Source}"
