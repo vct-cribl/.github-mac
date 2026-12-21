@@ -49,6 +49,6 @@ expect_file_event in_example_file /var/log/example.log 80 '.index == "os"'
 | Helper | What it does |
 | --- | --- |
 | `enable_source SOURCE` | Turns on one Source. |
-| `expect_event SOURCE SECONDS TEST [MARKER]` | Waits for one event and checks it with `TEST`, a jq condition. With `MARKER`, the event must contain that text. |
+| `expect_event SOURCE SECONDS TEST [MARKER]` | Waits for one event and checks it with `TEST`, a jq condition. `MARKER` is text the event must contain. |
 | `expect_file_event SOURCE FILE SECONDS TEST` | Appends marked lines to `FILE`, then does the same check. |
 | `api URL` | Calls the Cribl API with curl, already signed in. |
