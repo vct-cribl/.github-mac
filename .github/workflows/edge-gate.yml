@@ -1,10 +1,18 @@
-name: Edge gate (reusable)
+name: Edge gate
 
-# Installs the calling pack on a real Cribl Edge for macOS and runs the pack's own checks,
-# once per Cribl version. README.md describes the check scripts.
+# Runs a pack's Sources on a real Cribl Edge for macOS, once per Cribl version.
 
 on:
   workflow_call:
+    inputs:
+      sources:
+        description: Sources that must deliver an event, separated by spaces.
+        type: string
+        required: true
+      activity:
+        description: Commands that make the Mac log something. They repeat while Edge runs.
+        type: string
+        default: 'true'
 
 permissions:
   contents: read
@@ -15,37 +23,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
-      matrix: ${{ steps.resolve.outputs.matrix }}
+      matrix: ${{ steps.select.outputs.matrix }}
     steps:
-      - name: Check out the pack manifest
+      - name: Checkout pack
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: package.json
-          sparse-checkout-cone-mode: false
 
-      - name: Check out the shared version selector
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: jpe-cribl/.github
-          ref: v0
-          path: .gh-shared
-          persist-credentials: false
-          sparse-checkout: scripts/select-cribl-versions.jq
-          sparse-checkout-cone-mode: false
-
-      - name: Resolve versions and macOS packages from Cribl's version manifest
-        id: resolve
+      - name: Select versions
+        id: select
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/manifest.json" https://cdn.cribl.io/dl/cribl_version_urls.json
-          jq -ec --arg override "" --slurpfile pack package.json \
-            -f .gh-shared/scripts/select-cribl-versions.jq "$RUNNER_TEMP/manifest.json" |
-            jq -ec --slurpfile manifest "$RUNNER_TEMP/manifest.json" \
-              '(INDEX($manifest[0][]; .version)) as $by | map(.pkg = $by[.version].macos_edge_pkg)' |
-            sed 's/^/matrix=/' | tee -a "$GITHUB_OUTPUT"
+          curl -fsSLO https://raw.githubusercontent.com/jpe-cribl/.github/v0/scripts/select-cribl-versions.jq
+          curl -fsSLO https://cdn.cribl.io/dl/cribl_version_urls.json
+          matrix=$(jq -c --arg override "" --slurpfile pack package.json -f select-cribl-versions.jq cribl_version_urls.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   edge:
-    name: Verify Sources (Cribl Edge ${{ matrix.cribl.version }})
+    name: Run Sources (Cribl Edge ${{ matrix.cribl.version }})
     needs: versions
     runs-on: macos-latest
     timeout-minutes: 10
@@ -53,63 +47,53 @@ jobs:
       fail-fast: false
       matrix:
         cribl: ${{ fromJSON(needs.versions.outputs.matrix) }}
-    env:
-      EDGE_GATE_LIB: ${{ github.workspace }}/.edge-gate/.github/scripts/edge-gate/lib.sh
     steps:
       - name: Checkout pack
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Checkout Edge gate scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: vct-cribl/.github-mac
-          ref: ${{ job.workflow_sha }}
-          path: .edge-gate
-          persist-credentials: false
-          sparse-checkout: .github/scripts/edge-gate
+      - name: Add the pack with every Source on
+        run: |
+          pack="/opt/cribl/default/$(jq -r .name package.json)"
+          sudo mkdir -p "$pack"
+          sudo cp -R package.json default/ "$pack"
+          sudo sed -i '' 's/disabled: true/disabled: false/' "$pack/inputs.yml"
 
-      - name: Checkout shared pack builder
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: jpe-cribl/.github
-          ref: v0
-          path: .gh-shared
-          persist-credentials: false
-          sparse-checkout: scripts/build-crbl.sh
-          sparse-checkout-cone-mode: false
+      - name: Save events in one folder per Source
+        run: |
+          sudo mkdir -p /opt/cribl/local/edge
+          sudo tee /opt/cribl/local/edge/outputs.yml <<'YAML'
+          outputs:
+            default:
+              type: default
+              defaultId: folders
+            folders:
+              type: filesystem
+              destPath: /tmp/events
+              stagePath: /tmp/staging
+              partitionExpr: __inputId.split('.').pop()
+              format: json
+              compress: none
+              maxFileIdleTimeSec: 5
+          YAML
 
-      - name: Install the inventory parser
-        uses: dcarbone/install-yq-action@4075b4dca348d74bd83f2bf82d30f25d7c54539b # v1.3.1
-        with:
-          version: v4.44.5
-
-      # Cribl refuses to install a pack below its minLogStreamVersion.
-      - name: Lower the pack minimum for an optional version
-        if: ${{ !matrix.cribl.required }}
+      - name: Install and start Cribl Edge
         env:
           VERSION: ${{ matrix.cribl.version }}
         run: |
-          jq --arg version "$VERSION" '.minLogStreamVersion = $version' package.json > "$RUNNER_TEMP/package.json"
-          cp "$RUNNER_TEMP/package.json" package.json
+          curl -fsSL https://cdn.cribl.io/dl/cribl_version_urls.json |
+            jq -r --arg version "$VERSION" '.[] | select(.version == $version).macos_edge_pkg' |
+            xargs curl -fsSL -o cribl.pkg
+          sudo installer -pkg cribl.pkg -target /
 
-      - name: Build the pack
+      - name: Make the Mac log something for two minutes
         env:
-          REPO_NAME: ${{ github.event.repository.name }}
-          TAG_NAME: edge-gate-${{ github.run_id }}-${{ github.run_attempt }}
-        run: bash .gh-shared/scripts/build-crbl.sh
+          ACTIVITY: ${{ inputs.activity }}
+        run: for _ in {1..12}; do bash -c "$ACTIVITY"; sleep 10; done
 
-      - name: Start Cribl Edge and run the pack's checks
-        id: checks
+      - name: Check that each Source delivered
         continue-on-error: ${{ !matrix.cribl.required }}
         env:
-          EDGE_PKG: ${{ matrix.cribl.pkg }}
-        run: bash .edge-gate/.github/scripts/edge-gate/run.sh
-
-      - name: Report the result of an optional version
-        if: ${{ !matrix.cribl.required }}
-        env:
-          OUTCOME: ${{ steps.checks.outcome }}
-          VERSION: ${{ matrix.cribl.version }}
-        run: echo "::notice title=Below minLogStreamVersion::Edge checks on Cribl $VERSION, below the pack's minimum ended in $OUTCOME."
+          SOURCES: ${{ inputs.sources }}
+        run: cd /tmp/events && ls && xargs ls -d <<< "$SOURCES"
