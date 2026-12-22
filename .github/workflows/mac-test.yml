@@ -1,0 +1,62 @@
+name: Mac test
+
+# Runs a pack's Sources on a real Cribl Edge for macOS, once per Cribl version.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Versions
+    uses: jpe-cribl/.github/.github/workflows/cribl-versions.yml@v0
+
+  edge:
+    name: Run Sources (Cribl Edge ${{ matrix.cribl.version }})
+    needs: versions
+    runs-on: macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cribl: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - name: Check out the pack
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check out the test settings
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: vct-cribl/.github-mac
+          ref: ${{ job.workflow_sha }}
+          path: .mac-test
+          persist-credentials: false
+
+      - name: Turn on every Source
+        run: yq -i '.inputs[].disabled = false' default/inputs.yml
+
+      - name: Add the pack
+        run: sudo ditto default package.json "/opt/cribl/default/$(jq -r .name package.json)"
+
+      - name: Add the test settings
+        run: sudo ditto .mac-test/edge /opt/cribl/local/edge
+
+      - name: Download Cribl Edge
+        env:
+          INSTALLER: ${{ matrix.cribl.macos_edge_pkg }}
+        run: curl -fsSL --retry 3 --output edge.pkg "$INSTALLER"
+
+      - name: Install and start Cribl Edge
+        run: sudo installer -pkg edge.pkg -target /
+
+      - name: Let the Sources collect
+        run: sleep 180
+
+      - name: Check that every Source type delivered
+        continue-on-error: ${{ !matrix.cribl.required }}
+        shell: bash
+        run: yq -e '[.inputs[] | "/tmp/events/" + .type] | unique | .[]' default/inputs.yml | xargs ls -d

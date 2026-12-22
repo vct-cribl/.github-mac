@@ -1,24 +1,25 @@
 # .github-mac
 
-A GitHub Actions workflow that tests a Cribl Edge pack on a real Mac.
+A GitHub Actions workflow that tests a Cribl Edge pack on a real Mac. It needs
+no scripts and no settings.
 
 ## What it does
 
-For each supported Cribl version, it:
+For each Cribl version, it:
 
-1. Starts Cribl Edge with your pack and turns on every Source.
-2. Runs your commands for two minutes, so the Mac has something to log.
-3. Checks that each Source you listed delivered an event.
+1. Adds your pack to Cribl Edge and turns on every Source.
+2. Starts Cribl Edge and waits three minutes.
+3. Checks that every Source type in your pack delivered an event.
 
-You don't write any scripts.
+A Source type is, for example, File Monitor or System Metrics. The test checks
+types because a quiet Mac has nothing to log for some Sources.
 
 ## Add it to your pack
 
-Create `.github/workflows/edge-gate.yml` in your pack. Change the Source names
-and the commands:
+Create `.github/workflows/mac-test.yml` in your pack:
 
 ```yaml
-name: Edge gate
+name: Mac test
 
 on:
   pull_request:
@@ -27,20 +28,17 @@ permissions:
   contents: read
 
 jobs:
-  edge-gate:
-    uses: vct-cribl/.github-mac/.github/workflows/edge-gate.yml@v0
-    with:
-      sources: in_system_metrics in_example_log
-      activity: echo "test event" | sudo tee -a /var/log/example.log
+  mac-test:
+    uses: vct-cribl/.github-mac/.github/workflows/mac-test.yml@main
 ```
-
-- `sources`: the Sources that must deliver an event.
-- `activity`: optional commands that make the Mac log something.
 
 ## If it fails
 
-Open the step **Check that each Source delivered**. It lists the Sources that
-delivered, then names the missing ones.
+Open the step **Check that every Source type delivered**. It names each type
+that delivered nothing.
 
-The test runs on recent Cribl versions and on your pack's
-`minLogStreamVersion`. Older versions than that can't block a pull request.
+## Cribl versions
+
+The test runs on the newest patch of the five newest Cribl minors, and on the
+oldest release that your pack's `minLogStreamVersion` allows. A version below
+that minimum can't block a pull request.

@@ -1,0 +1,11 @@
+# Saves events in one folder per Source type, so a folder shows that the type delivered.
+outputs:
+  default:
+    type: default
+    defaultId: folders
+  folders:
+    type: filesystem
+    destPath: /tmp/events
+    stagePath: /tmp/staging
+    partitionExpr: __inputId.split(':')[0]
+    maxFileIdleTimeSec: 5
