@@ -8,4 +8,6 @@ outputs:
     destPath: /tmp/events
     stagePath: /tmp/staging
     partitionExpr: __inputId.split(':')[0]
+    # Edge moves a file to destPath only after closing it. A busy Source is never idle, so it needs the second limit.
     maxFileIdleTimeSec: 5
+    maxFileOpenTimeSec: 10
