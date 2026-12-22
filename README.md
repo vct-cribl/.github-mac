@@ -8,7 +8,8 @@ no scripts and no settings.
 For each Cribl version, it:
 
 1. Adds your pack to Cribl Edge and turns on every Source.
-2. Starts Cribl Edge and waits three minutes.
+2. Starts Cribl Edge and lets it run for three minutes. Halfway, it resets one
+   privacy setting, so that Unified Logs has an event to read.
 3. Checks that every Source type in your pack delivered an event.
 
 A Source type is, for example, File Monitor or System Metrics. The test checks

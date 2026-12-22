@@ -57,8 +57,15 @@ jobs:
       - name: Install and start Cribl Edge
         run: sudo installer -pkg edge.pkg -target /
 
+      - name: Let the Sources start
+        run: sleep 90
+
+      # Gives Unified Logs an event to read, because a quiet Mac may log nothing that matters to a pack.
+      - name: Reset one privacy setting
+        run: tccutil reset Camera com.apple.TextEdit
+
       - name: Let the Sources collect
-        run: sleep 180
+        run: sleep 90
 
       - name: Check that every Source type delivered
         continue-on-error: ${{ !matrix.cribl.required }}
