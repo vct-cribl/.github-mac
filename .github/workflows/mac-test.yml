@@ -45,6 +45,10 @@ jobs:
       - name: Add the test settings
         run: sudo ditto .mac-test/edge /opt/cribl/local/edge
 
+      # The installer stops when anyone but root owns these files.
+      - name: Make root the owner
+        run: sudo chown -R root:wheel /opt/cribl
+
       - name: Download Cribl Edge
         env:
           INSTALLER: ${{ matrix.cribl.macos_edge_pkg }}
