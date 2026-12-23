@@ -61,8 +61,8 @@ jobs:
         run: sleep 90
 
       # Gives Unified Logs an event to read, because a quiet Mac may log nothing that matters to a pack.
-      - name: Reset one privacy setting
-        run: tccutil reset Camera com.apple.TextEdit
+      - name: Open a disk image
+        run: hdiutil create -size 20m -fs HFS+ -volname Example -attach example.dmg
 
       - name: Let the Sources collect
         run: sleep 90
